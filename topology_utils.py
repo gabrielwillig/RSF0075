@@ -1,6 +1,6 @@
 import os
 import sys
-from typing import Callable, Iterable, List, Optional, Tuple, Union
+from typing import Callable, Dict, Iterable, List, Optional, Tuple, Union
 
 import matplotlib.pyplot as plt
 import networkx as nx
@@ -32,15 +32,32 @@ def sort_nodes(nodes: Iterable[str]) -> List[str]:
     return sorted(nodes, key=sort_key)
 
 
+def _format_edge_labels(graph: nx.Graph) -> Tuple[Dict[Tuple[str, str], str], float]:
+    formatted: Dict[Tuple[str, str], str] = {}
+    has_qos = False
+    for u, v, data in graph.edges(data=True):
+        if "bandwidth" in data and "delay" in data and "success_prob" in data:
+            has_qos = True
+            formatted[(u, v)] = (
+                f"{data['bandwidth']:.0f}Mb | {data['delay']:.0f}ms\n"
+                f"p={data['success_prob']:.2f}"
+            )
+        elif "weight" in data:
+            w = data["weight"]
+            formatted[(u, v)] = f"{w:g}" if isinstance(w, float) else str(w)
+    return formatted, (7.5 if has_qos else 9.0)
+
+
 def render_graph(
     graph: nx.Graph,
     layout: dict,
     path: Optional[List[str]] = None,
     cost: Optional[float] = None,
     title: str = "Input Topology",
+    path_title: Optional[str] = None,
 ) -> None:
     if not plt.fignum_exists(1):
-        fig = plt.figure(1, figsize=(8, 6))
+        fig = plt.figure(1, figsize=(9, 6.5))
     else:
         fig = plt.figure(1)
 
@@ -60,16 +77,12 @@ def render_graph(
             graph, layout, edgelist=path_edges, edge_color="#D84315", width=3.5
         )
 
-    edge_labels = nx.get_edge_attributes(graph, "weight")
-    formatted_labels = {
-        edge: f"{w:g}" if isinstance(w, float) else str(w)
-        for edge, w in edge_labels.items()
-    }
+    formatted_labels, label_font_size = _format_edge_labels(graph)
     nx.draw_networkx_edge_labels(
         graph,
         layout,
         edge_labels=formatted_labels,
-        font_size=9,
+        font_size=label_font_size,
         bbox=dict(alpha=0),
     )
 
@@ -86,7 +99,9 @@ def render_graph(
             node_size=800,
             edgecolors="#D84315",
         )
-        if len(path) > 1:
+        if path_title:
+            plt.title(path_title, fontsize=11, fontweight="bold")
+        elif len(path) > 1:
             cost_str = f" (Cost: {cost:g})" if cost is not None else ""
             plt.title(
                 f"Shortest Path: {' -> '.join(path)}{cost_str}",
@@ -100,7 +115,7 @@ def render_graph(
                 fontweight="bold",
             )
     else:
-        plt.title(title, fontsize=12, fontweight="bold")
+        plt.title(title, fontsize=11, fontweight="bold")
 
     nx.draw_networkx_labels(
         graph, layout, font_size=10, font_family="sans-serif", font_weight="bold"
@@ -190,4 +205,3 @@ def run_interactive_cli(
             render_graph(graph, layout, path=path, cost=cost)
         except (nx.NetworkXNoPath, KeyError):
             print(f"\n[Result] No path exists between Node '{src}' and Node '{dst}'.")
-
